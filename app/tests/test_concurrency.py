@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 from app.core.database import get_db_session
-from main import app, get_redis_client
+from app.main import app, get_redis_client
 from app.models import Base
 
 settings = get_settings()
