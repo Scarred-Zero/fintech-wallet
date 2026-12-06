@@ -8,16 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal, engine, get_db_session
-from app.models import Account, Base
-from app.schemas import (
-    AccountBalanceResponse,
-    AccountCreateRequest,
-    AccountResponse,
-    PaymentWebhookRequest,
-    PaymentWebhookResponse,
-    TransferRequest,
-    TransferResponse,
-)
+from app.models.account import Account, Base
+from app.schemas.account import AccountBalanceResponse, AccountCreateRequest, AccountResponse
+from app.schemas.webhooks import PaymentWebhookRequest, PaymentWebhookResponse
+from app.schemas.transfer import TransferRequest, TransferResponse
 from app.services.ledger import compute_account_balance_minor, execute_transfer
 from app.services.webhooks import process_payment_webhook, verify_webhook_signature
 
