@@ -11,7 +11,7 @@ from app.core.database import AsyncSessionLocal, engine, get_db_session
 from app.models.account import Account, Base
 from app.schemas.account import AccountBalanceResponse, AccountCreateRequest, AccountResponse
 from app.schemas.webhooks import PaymentWebhookRequest, PaymentWebhookResponse
-from app.schemas.transfer import TransferRequest, TransferResponse
+from app.schemas.transaction import TransferRequest, TransferResponse
 from app.services.ledger import compute_account_balance_minor, execute_transfer
 from app.services.webhooks import process_payment_webhook, verify_webhook_signature
 
