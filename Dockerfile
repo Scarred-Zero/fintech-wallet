@@ -40,6 +40,9 @@ COPY app ./app
 COPY main.py ./main.py
 RUN uv sync --locked --group dev
 
+COPY app/alembic.ini ./alembic.ini
+COPY app/alembic ./alembic
+
 EXPOSE 8000
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
