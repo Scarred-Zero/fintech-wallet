@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.core.database import get_db_session
 from main import app, get_redis_client
-from app.models import Base
+from app.models.account import Base
+from app.services.ledger import compute_global_ledger_imbalance_minor
 
 settings = get_settings()
 
@@ -27,41 +28,52 @@ def sign_payload(raw_body: bytes, secret: str = settings.webhook_secret) -> str:
 @pytest.fixture
 async def test_environment():
     engine = create_async_engine(settings.test_database_url, pool_pre_ping=True)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    redis: Redis | None = None
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
 
-    session_factory = async_sessionmaker(
-        bind=engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-        autoflush=False,
-    )
-    redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    await redis.flushdb()
+        session_factory = async_sessionmaker(
+            bind=engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+            autoflush=False,
+        )
+        redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        await redis.flushdb()
 
-    async def override_get_db_session():
-        async with session_factory() as session:
-            try:
-                yield session
-            except Exception:
-                await session.rollback()
-                raise
+        async def override_get_db_session():
+            async with session_factory() as session:
+                try:
+                    yield session
+                except Exception:
+                    await session.rollback()
+                    raise
 
-    def override_get_redis_client():
-        return redis
+        def override_get_redis_client():
+            return redis
 
-    app.dependency_overrides[get_db_session] = override_get_db_session
-    app.dependency_overrides[get_redis_client] = override_get_redis_client
-    app.state.redis = redis
+        app.dependency_overrides[get_db_session] = override_get_db_session
+        app.dependency_overrides[get_redis_client] = override_get_redis_client
+        app.state.redis = redis
 
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
-        yield client, redis
-
-    app.dependency_overrides.clear()
-    await redis.aclose()
-    await engine.dispose()
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+        ) as client:
+            yield client, redis
+    finally:
+        app.dependency_overrides.pop(get_db_session, None)
+        app.dependency_overrides.pop(get_redis_client, None)
+        if redis is not None and getattr(app.state, "redis", None) is redis:
+            del app.state.redis
+        try:
+            if redis is not None:
+                await redis.aclose()
+        finally:
+            await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -138,6 +150,15 @@ async def test_idempotent_transfer_replay_and_payload_mismatch(test_environment)
     assert alice_bal == 75_000
     assert bob_bal == 25_000
 
+    settings = get_settings()
+    audit_engine = create_async_engine(settings.database_url, future=True)
+    AuditSession = async_sessionmaker(bind=audit_engine, expire_on_commit=False)
+    try:
+        async with AuditSession() as audit_session:
+            assert await compute_global_ledger_imbalance_minor(audit_session) == 0
+    finally:
+        await audit_engine.dispose()
+
 
 @pytest.mark.asyncio
 async def test_ten_concurrent_transfers_cannot_overdraw(test_environment):
@@ -201,6 +222,15 @@ async def test_ten_concurrent_transfers_cannot_overdraw(test_environment):
     assert sender_balance >= 0
     assert receiver_balance == 90_000
 
+    settings = get_settings()
+    audit_engine = create_async_engine(settings.database_url, future=True)
+    AuditSession = async_sessionmaker(bind=audit_engine, expire_on_commit=False)
+    try:
+        async with AuditSession() as audit_session:
+            assert await compute_global_ledger_imbalance_minor(audit_session) == 0
+    finally:
+        await audit_engine.dispose()
+
 
 @pytest.mark.asyncio
 async def test_webhook_hmac_signature_and_event_deduplication(test_environment):
@@ -249,3 +279,12 @@ async def test_webhook_hmac_signature_and_event_deduplication(test_environment):
         "balance_minor"
     ]
     assert balance_minor == 5000
+
+    settings = get_settings()
+    audit_engine = create_async_engine(settings.database_url, future=True)
+    AuditSession = async_sessionmaker(bind=audit_engine, expire_on_commit=False)
+    try:
+        async with AuditSession() as audit_session:
+            assert await compute_global_ledger_imbalance_minor(audit_session) == 0
+    finally:
+        await audit_engine.dispose()

@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-fintech}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fintech_pass}
-      POSTGRES_DB: ${POSTGRES_DB:-ledger_db}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fintech} -d ${POSTGRES_DB:-ledger_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DB:?Set POSTGRES_DB in .env}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,16 +32,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: ${DOCKERFILE_TARGET:?Set DOCKERFILE_TARGET in .env}
     ports:
       - "8000:8000"
     environment:
-      APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://fintech:fintech_pass@postgres:5432/ledger_db}
-      TEST_DATABASE_URL: ${TEST_DATABASE_URL:-postgresql+asyncpg://fintech:fintech_pass@postgres:5432/ledger_db}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_live_9f8e7d6c5b4a3210fedcba9876543210}
-      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
-      IDEMPOTENCY_LOCK_TTL_SECONDS: ${IDEMPOTENCY_LOCK_TTL_SECONDS:-30}
+      APP_ENV: ${APP_ENV:?Set APP_ENV in .env}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      TEST_DATABASE_URL: ${TEST_DATABASE_URL:?Set TEST_DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL in .env}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:?Set RATE_LIMIT_PER_MINUTE in .env}
+      IDEMPOTENCY_LOCK_TTL_SECONDS: ${IDEMPOTENCY_LOCK_TTL_SECONDS:?Set IDEMPOTENCY_LOCK_TTL_SECONDS in .env}
     depends_on:
       postgres:
         condition: service_healthy

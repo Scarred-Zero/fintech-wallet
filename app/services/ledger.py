@@ -37,6 +37,25 @@ def compute_transfer_request_hash(payload: TransferRequest) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+async def compute_global_ledger_imbalance_minor(session: AsyncSession) -> int:
+    """Returns SUM(CREDIT) - SUM(DEBIT) across the entire ledger; must be 0."""
+    net_expr = func.coalesce(
+        func.sum(
+            case(
+                (
+                    LedgerEntry.direction == LedgerDirection.CREDIT,
+                    LedgerEntry.amount_minor,
+                ),
+                else_=-LedgerEntry.amount_minor,
+            )
+        ),
+        0,
+    )
+    stmt = select(net_expr)
+    result = await session.execute(stmt)
+    return int(result.scalar_one())
+
+
 async def compute_account_balance_minor(
     session: AsyncSession, account_id: uuid.UUID
 ) -> int:
@@ -77,7 +96,7 @@ async def _get_redis_cached_response(
     entry = json.loads(raw)
     if entry["request_hash"] != request_hash:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Idempotency-Key has already been used with a different request payload",
         )
     payload = dict(entry["response_payload"])
@@ -173,7 +192,7 @@ async def execute_transfer(
         if existing_tx is not None:
             if existing_tx.request_hash != request_hash:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Idempotency-Key has already been used with a different request payload",
                 )
             if existing_tx.response_payload is not None:
@@ -300,7 +319,7 @@ async def execute_transfer(
             if race_tx is not None:
                 if race_tx.request_hash != request_hash:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Idempotency-Key has already been used with a different request payload",
                     ) from exc
                 if race_tx.response_payload is not None:

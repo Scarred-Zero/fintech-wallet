@@ -40,18 +40,21 @@ def get_redis_client(request: Request) -> Redis | None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
-    app.state.redis = redis_client
-    app.state.session_factory = AsyncSessionLocal
-
+    redis_client: Redis | None = None
     try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+        redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
+        app.state.redis = redis_client
+        app.state.session_factory = AsyncSessionLocal
         yield
     finally:
-        await redis_client.aclose()
-        await engine.dispose()
+        try:
+            if redis_client is not None:
+                await redis_client.aclose()
+        finally:
+            await engine.dispose()
 
 
 app = FastAPI(
@@ -164,7 +167,7 @@ async def receive_payment_webhook(
         webhook_req = PaymentWebhookRequest.model_validate(parsed)
     except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid webhook payload",
         ) from exc
 
