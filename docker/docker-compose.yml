@@ -30,8 +30,8 @@ services:
 
   api:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: docker/Dockerfile
       target: ${DOCKERFILE_TARGET:?Set DOCKERFILE_TARGET in .env}
     ports:
       - "8000:8000"

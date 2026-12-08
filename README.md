@@ -141,8 +141,10 @@ fintech-wallet/
 ├── .env.example                  # Template environment variables
 ├── .gitignore
 ├── alembic.ini                   # Alembic configuration pointing to app/alembic
-├── docker-compose.yml            # Multi-service orchestration (api, postgres, redis)
-├── Dockerfile                    # Multi-stage build (prod vs test targets)
+├── docker/
+│   ├── .dockerignore            # Docker build-context exclusions
+│   ├── docker-compose.yml        # Multi-service orchestration (api, postgres, redis)
+│   └── Dockerfile                # Multi-stage build (prod vs test targets)
 ├── LICENSE
 ├── main.py                       # FastAPI application entrypoint & HTTP routes
 ├── pyproject.toml                # Project metadata & dependency groups
@@ -171,19 +173,19 @@ Copy-Item .env.example .env
 
 ### 2. Build and Start the Stack
 
-The `Dockerfile` defines two targets:
+The `docker/Dockerfile` defines two targets:
 - **`prod`** (default): Minimal runtime image without test dependencies.
 - **`test`**: Includes the `dev` dependency group (`pytest`, `pytest-asyncio`, `httpx`) pre-installed in `/opt/venv` for fast offline test execution.
 
 **Linux / macOS (bash/zsh):**
 ```bash
-DOCKERFILE_TARGET=test docker compose up --build -d
+DOCKERFILE_TARGET=test docker compose --env-file .env -f docker/docker-compose.yml up --build -d
 ```
 
 **Windows (PowerShell):**
 ```powershell
 $env:DOCKERFILE_TARGET="test"
-docker compose up --build -d
+docker compose --env-file .env -f docker/docker-compose.yml up --build -d
 ```
 
 ### 3. Apply Database Migrations
@@ -191,7 +193,7 @@ docker compose up --build -d
 Run Alembic migrations to initialize the schema in PostgreSQL:
 
 ```bash
-docker compose exec api alembic upgrade head
+docker compose --env-file .env -f docker/docker-compose.yml exec api alembic upgrade head
 ```
 
 ### 4. Verify Health & Interactive Docs
@@ -285,7 +287,7 @@ Re-sending the exact same request with `Idempotency-Key: transfer-alice-bob-001`
 ### 4. Audit Global Ledger Zero-Sum Invariant
 
 ```bash
-docker compose exec postgres psql -U fintech -d ledger_db -c \
+docker compose --env-file .env -f docker/docker-compose.yml exec postgres psql -U fintech -d ledger_db -c \
   "SELECT direction, SUM(amount_minor) FROM ledger_entries GROUP BY direction;"
 ```
 
@@ -298,7 +300,7 @@ Both `CREDIT` and `DEBIT` totals will match identically (`SUM(CREDIT) - SUM(DEBI
 Run the automated test suite directly inside the `api` container (built with `DOCKERFILE_TARGET=test`):
 
 ```bash
-docker compose exec api pytest -v
+docker compose --env-file .env -f docker/docker-compose.yml exec api pytest -v
 ```
 
 ### What `app/tests/test_concurrency.py` Verifies
